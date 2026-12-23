@@ -1,0 +1,226 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'driverbadrion@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'category', 'price', 'stock', 'badge', 'image', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'price', 'stock', 'badge', 'image', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.category is string && data.category.size() <= 60
+        && data.price is number && data.price >= 0 && data.price <= 1000000000
+        && data.stock is number && data.stock >= 0 && data.stock <= 1000000
+        && data.badge is string && data.badge.size() <= 40
+        && data.image is string && data.image.size() <= 200000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'order_id', 'customer_name', 'customer_phone', 'address',
+          'delivery_method', 'payment_method', 'notes', 'items',
+          'shipping_fee', 'tax_amount', 'total_amount', 'status',
+          'proof_of_payment', 'order_date', 'source', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'order_id', 'customer_name', 'customer_phone', 'address',
+          'delivery_method', 'payment_method', 'notes', 'items',
+          'shipping_fee', 'tax_amount', 'total_amount', 'status',
+          'proof_of_payment', 'order_date', 'source', 'createdAt', 'updatedAt'
+        ])
+        && data.order_id is string && data.order_id.size() <= 16 && data.order_id.matches('^ORD-[0-9]{6}$')
+        && data.customer_name is string && data.customer_name.size() >= 1 && data.customer_name.size() <= 120
+        && data.customer_phone is string && data.customer_phone.size() >= 5 && data.customer_phone.size() <= 30
+        && data.address is string && data.address.size() <= 400
+        && data.delivery_method is string && data.delivery_method in ['Kurir Toko', 'Ambil Sendiri', 'Ojek Online', 'Luar Kota', 'Kasir (POS)']
+        && data.payment_method is string && data.payment_method in ['QRIS', 'Transfer Bank', 'COD/Cash']
+        && data.notes is string && data.notes.size() <= 400
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
+        && data.shipping_fee is number && data.shipping_fee >= 0 && data.shipping_fee <= 10000000
+        && data.tax_amount is number && data.tax_amount >= 0 && data.tax_amount <= 100000000
+        && data.total_amount is number && data.total_amount >= 0 && data.total_amount <= 1000000000
+        && data.status is string && data.status in ['Menunggu Pembayaran', 'Sudah Dibayar (Verifikasi)', 'Diproses', 'Dikirim', 'Selesai']
+        && data.proof_of_payment is string && data.proof_of_payment.size() <= 250000
+        && data.order_date is string && data.order_date.size() <= 60
+        && data.source is string && data.source in ['online', 'pos']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoreSetting(data) {
+      return data.keys().hasAll(['store_name', 'is_primary', 'categories', 'ongkir', 'updatedAt'])
+        && data.keys().hasOnly([
+          'store_name', 'tagline', 'whatsapp', 'cs_whatsapp', 'address',
+          'logo_image', 'banner_image', 'preloved_note', 'categories',
+          'qris_note', 'qris_image', 'bank_name', 'bank_number',
+          'bank_holder', 'catalog_message', 'ongkir',
+          'ad_video_1', 'ad_video_2', 'ad_video_3', 'is_primary', 'updatedAt'
+        ])
+        && data.store_name is string && data.store_name.size() >= 1 && data.store_name.size() <= 100
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 240))
+        && (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 30))
+        && (!('cs_whatsapp' in data) || (data.cs_whatsapp is string && data.cs_whatsapp.size() <= 30))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && (!('logo_image' in data) || (data.logo_image is string && data.logo_image.size() <= 120000))
+        && (!('banner_image' in data) || (data.banner_image is string && data.banner_image.size() <= 260000))
+        && (!('preloved_note' in data) || (data.preloved_note is string && data.preloved_note.size() <= 400))
+        && data.categories is list && data.categories.size() <= 30 && (data.categories.size() == 0 || data.categories[0] is string)
+        && (!('qris_note' in data) || (data.qris_note is string && data.qris_note.size() <= 300))
+        && (!('qris_image' in data) || (data.qris_image is string && data.qris_image.size() <= 200000))
+        && (!('bank_name' in data) || (data.bank_name is string && data.bank_name.size() <= 60))
+        && (!('bank_number' in data) || (data.bank_number is string && data.bank_number.size() <= 50))
+        && (!('bank_holder' in data) || (data.bank_holder is string && data.bank_holder.size() <= 100))
+        && (!('catalog_message' in data) || (data.catalog_message is string && data.catalog_message.size() <= 600))
+        && data.ongkir is number && data.ongkir >= 0 && data.ongkir <= 10000000
+        && (!('ad_video_1' in data) || (data.ad_video_1 is string && data.ad_video_1.size() <= 500))
+        && (!('ad_video_2' in data) || (data.ad_video_2 is string && data.ad_video_2.size() <= 500))
+        && (!('ad_video_3' in data) || (data.ad_video_3 is string && data.ad_video_3.size() <= 500))
+        && data.is_primary is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoreSecret(data) {
+      return data.keys().hasAll(['admin_password_hash', 'updatedAt'])
+        && data.keys().hasOnly(['admin_password_hash', 'updatedAt'])
+        && data.admin_password_hash is string && data.admin_password_hash.size() >= 16 && data.admin_password_hash.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'createdAt'])
+        && data.keys().hasOnly(['email', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Products (public storefront catalog)
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            // Public checkout strictly decrements stock only
+            incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])
+            && incoming().stock < existing().stock
+          )
+        );
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // 2. Orders (PII protected: public create for checkout, admin-only read/manage)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().source == 'pos' && incoming().status == 'Selesai') ||
+          (incoming().source == 'online' && incoming().status in ['Menunggu Pembayaran', 'Sudah Dibayar (Verifikasi)'])
+        );
+      allow update: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().order_id == existing().order_id
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['shipping_fee', 'total_amount', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'shipping_fee', 'total_amount', 'notes', 'updatedAt'])
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // 3. Public Store Settings
+    match /store_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if resource.data.is_primary == true;
+      allow create: if isValidId(settingId)
+        && isValidStoreSetting(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(settingId)
+        && isValidStoreSetting(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'store_name', 'tagline', 'whatsapp', 'cs_whatsapp', 'address',
+          'logo_image', 'banner_image', 'preloved_note', 'categories',
+          'qris_note', 'qris_image', 'bank_name', 'bank_number',
+          'bank_holder', 'catalog_message', 'ongkir',
+          'ad_video_1', 'ad_video_2', 'ad_video_3', 'is_primary', 'updatedAt'
+        ]);
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // 4. Store Secrets (admin password hash — never readable publicly)
+    match /store_secrets/{secretId} {
+      allow get: if isValidId(secretId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(secretId)
+        && isValidStoreSecret(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(secretId) && isAdmin();
+    }
+
+    // 5. Admins RBAC collection
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(adminUid)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+  }
+}

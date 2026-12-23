@@ -1,0 +1,237 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Produk yang dijual di katalog Toko Online dan Kasir (POS).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Nama produk wajib.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Kategori produk.",
+          "maxLength": 60
+        },
+        "price": {
+          "type": "number",
+          "description": "Harga satuan dalam Rupiah."
+        },
+        "stock": {
+          "type": "number",
+          "description": "Stok tersedia."
+        },
+        "badge": {
+          "type": "string",
+          "description": "Label singkat produk (Ready, Preeloved (Bekas), Terlaris, Promo, Baru).",
+          "maxLength": 40
+        },
+        "image": {
+          "type": "string",
+          "description": "URL gambar publik, path aset lokal, atau data URL terkompresi (< 180KB).",
+          "maxLength": 200000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp pembuatan dokumen."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp pembaruan terakhir."
+        }
+      },
+      "required": ["name", "category", "price", "stock", "badge", "image", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pesanan pelanggan dari Toko Online maupun transaksi Kasir (POS). Mengandung PII pelanggan dan dibatasi hanya dapat dibaca oleh admin.",
+      "type": "object",
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "description": "Format ORD-######.",
+          "pattern": "^ORD-[0-9]{6}$",
+          "maxLength": 16
+        },
+        "customer_name": {
+          "type": "string",
+          "description": "Nama pelanggan.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "customer_phone": {
+          "type": "string",
+          "description": "Nomor WhatsApp atau HP pelanggan.",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "address": {
+          "type": "string",
+          "description": "Alamat pengiriman pelanggan.",
+          "maxLength": 400
+        },
+        "delivery_method": {
+          "type": "string",
+          "description": "Metode pengiriman.",
+          "enum": ["Kurir Toko", "Ambil Sendiri", "Ojek Online", "Luar Kota", "Kasir (POS)"]
+        },
+        "payment_method": {
+          "type": "string",
+          "description": "Metode pembayaran.",
+          "enum": ["QRIS", "Transfer Bank", "COD/Cash"]
+        },
+        "notes": {
+          "type": "string",
+          "description": "Catatan pesanan opsional.",
+          "maxLength": 400
+        },
+        "items": {
+          "type": "array",
+          "description": "Daftar item produk (maks 50 item)."
+        },
+        "shipping_fee": {
+          "type": "number",
+          "description": "Ongkos kirim dalam Rupiah."
+        },
+        "tax_amount": {
+          "type": "number",
+          "description": "PPN (khusus kasir POS, 0 untuk online)."
+        },
+        "total_amount": {
+          "type": "number",
+          "description": "Total akhir transaksi."
+        },
+        "status": {
+          "type": "string",
+          "description": "Status pesanan.",
+          "enum": [
+            "Menunggu Pembayaran",
+            "Sudah Dibayar (Verifikasi)",
+            "Diproses",
+            "Dikirim",
+            "Selesai"
+          ]
+        },
+        "proof_of_payment": {
+          "type": "string",
+          "description": "URL atau data URL terkompresi bukti transfer.",
+          "maxLength": 250000
+        },
+        "order_date": {
+          "type": "string",
+          "description": "Tanggal lokal pesanan.",
+          "maxLength": 60
+        },
+        "source": {
+          "type": "string",
+          "description": "Sumber transaksi (online atau pos).",
+          "enum": ["online", "pos"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat pesanan dibuat."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat pesanan diubah."
+        }
+      },
+      "required": [
+        "order_id",
+        "customer_name",
+        "customer_phone",
+        "address",
+        "delivery_method",
+        "payment_method",
+        "notes",
+        "items",
+        "shipping_fee",
+        "total_amount",
+        "status",
+        "proof_of_payment",
+        "order_date",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreSetting": {
+      "title": "StoreSetting",
+      "description": "Konfigurasi publik toko (tanpa password admin).",
+      "type": "object",
+      "properties": {
+        "store_name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "whatsapp": { "type": "string", "maxLength": 30 },
+        "cs_whatsapp": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 300 },
+        "logo_image": { "type": "string", "maxLength": 120000 },
+        "banner_image": { "type": "string", "maxLength": 260000 },
+        "preloved_note": { "type": "string", "maxLength": 400 },
+        "categories": { "type": "array", "description": "Maks 30 kategori." },
+        "qris_note": { "type": "string", "maxLength": 300 },
+        "qris_image": { "type": "string", "maxLength": 200000 },
+        "bank_name": { "type": "string", "maxLength": 60 },
+        "bank_number": { "type": "string", "maxLength": 50 },
+        "bank_holder": { "type": "string", "maxLength": 100 },
+        "catalog_message": { "type": "string", "maxLength": 600 },
+        "ongkir": { "type": "number" },
+        "ad_video_1": { "type": "string", "maxLength": 500 },
+        "ad_video_2": { "type": "string", "maxLength": 500 },
+        "ad_video_3": { "type": "string", "maxLength": 500 },
+        "is_primary": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["store_name", "is_primary", "categories", "ongkir", "updatedAt"]
+    },
+    "StoreSecret": {
+      "title": "StoreSecret",
+      "description": "Kredensial admin terpisah (hash SHA-256 password admin) — hanya dapat dibaca dan diubah oleh admin terverifikasi.",
+      "type": "object",
+      "properties": {
+        "admin_password_hash": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["admin_password_hash", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Dokumen penanda hak akses admin berdasarkan UID Firebase Auth.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Katalog produk toko yang dapat dibaca publik dan dikelola oleh admin."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Pesanan pelanggan (PII terisolasi: create publik untuk checkout, read/list/update/delete hanya admin)."
+    },
+    "/store_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSetting" },
+      "description": "Pengaturan publik toko (dokumen utama: primary)."
+    },
+    "/store_secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/StoreSecret" },
+      "description": "Pengaturan sensitif admin seperti hash password admin (dokumen utama: admin)."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Daftar UID admin terverifikasi untuk RBAC."
+    }
+  }
+}

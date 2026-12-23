@@ -1,0 +1,6 @@
+{
+  "name": "Toko Online & POS",
+  "description": "Aplikasi web katalog Toko Online, pemesanan WhatsApp, Kasir (POS), manajemen produk dengan estimasi harga AI, manajemen pesanan, dan kompresi gambar otomatis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
