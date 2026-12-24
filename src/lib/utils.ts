@@ -59,7 +59,15 @@ export function isImportProduct(product: Pick<Product, 'name' | 'category' | 'ba
   return lower.includes('impor') || lower.includes('import');
 }
 
-export function getPublicCatalogUrl(baseAppUrl: string): string {
+export function getPublicCatalogUrl(baseAppUrl: string, savedPublicUrl?: string): string {
+  const custom = String(savedPublicUrl || '').trim().replace(/\/$/, '');
+  if (custom && (custom.startsWith('https://') || custom.startsWith('http://'))) {
+    // Respect exact saved URL if it already includes /?katalog=1 or /katalog
+    if (custom.includes('katalog=1') || custom.endsWith('/katalog')) {
+      return custom;
+    }
+    return `${custom}/?katalog=1`;
+  }
   const rawOrigin =
     baseAppUrl && baseAppUrl.startsWith('http')
       ? baseAppUrl.replace(/\/$/, '')
@@ -69,6 +77,24 @@ export function getPublicCatalogUrl(baseAppUrl: string): string {
   // Never share private editor preview URL (ais-dev-); rewrite to public shared URL (ais-pre-)
   const publicOrigin = rawOrigin.replace('://ais-dev-', '://ais-pre-');
   return `${publicOrigin}/?katalog=1`;
+}
+
+export function getCartItemKey(productId: string, variant?: string): string {
+  return variant ? `${productId}::${variant}` : productId;
+}
+
+export function calcDiscountPercent(price: number, originalPrice?: number): number {
+  const orig = Number(originalPrice || 0);
+  const curr = Number(price || 0);
+  if (!orig || orig <= curr || curr < 0) return 0;
+  return Math.round(((orig - curr) / orig) * 100);
+}
+
+export function calcSavingsAmount(price: number, originalPrice?: number): number {
+  const orig = Number(originalPrice || 0);
+  const curr = Number(price || 0);
+  if (!orig || orig <= curr) return 0;
+  return Math.round(orig - curr);
 }
 
 export function generateRandomPassword(length = 8): string {
@@ -115,8 +141,9 @@ export function buildOrderWaMessage(order: Omit<Order, 'id'>, settings: StoreSet
 
   lines.push('', '*Rincian Barang:*');
   order.items.forEach((item, idx) => {
+    const varLabel = item.variant ? ` [${item.variant}]` : '';
     lines.push(
-      `${idx + 1}. ${item.name} (${item.qty} x ${formatRp(item.price)}) = ${formatRp(item.qty * item.price)}`
+      `${idx + 1}. ${item.name}${varLabel} (${item.qty} x ${formatRp(item.price)}) = ${formatRp(item.qty * item.price)}`
     );
   });
 
@@ -129,6 +156,73 @@ export function buildOrderWaMessage(order: Omit<Order, 'id'>, settings: StoreSet
   );
 
   return lines.join('\n');
+}
+
+export function hasValidCustomerWa(phone?: string): boolean {
+  const normalized = normalizeWaPhone(phone || '');
+  return normalized.length >= 8 && normalized !== '000000';
+}
+
+export function buildPosReceiptWaMessage(
+  order: Omit<Order, 'id'>,
+  settings: StoreSetting
+): string {
+  const subtotal = order.items.reduce((acc, i) => acc + i.price * i.qty, 0);
+  const lines: string[] = [
+    `*STRUK DIGITAL - ${settings.store_name}*`,
+  ];
+  if (settings.address) lines.push(settings.address);
+  if (settings.whatsapp) lines.push(`WA Toko: ${settings.whatsapp}`);
+  lines.push(
+    '------------------------------',
+    `No. Nota: *${order.order_id}*`,
+    `Tanggal: ${order.order_date}`,
+    `Pelanggan: ${order.customer_name}`,
+    `Pembayaran: ${order.payment_method}`,
+    '------------------------------',
+    '*Rincian Item:*'
+  );
+  order.items.forEach((item, idx) => {
+    const varLabel = item.variant ? ` [${item.variant}]` : '';
+    lines.push(
+      `${idx + 1}. ${item.name}${varLabel}\n   ${item.qty} x ${formatRp(item.price)} = ${formatRp(item.qty * item.price)}`
+    );
+  });
+  lines.push(
+    '------------------------------',
+    `Subtotal: ${formatRp(subtotal)}`
+  );
+  if (order.shipping_fee > 0) {
+    lines.push(`Ongkir: ${formatRp(order.shipping_fee)}`);
+  }
+  if (order.tax_amount > 0) {
+    lines.push(`PPN (10%): ${formatRp(order.tax_amount)}`);
+  }
+  lines.push(`*TOTAL: ${formatRp(order.total_amount)}*`);
+  if (order.payment_method === 'COD/Cash' && (order.cash_received || 0) > 0) {
+    lines.push(
+      `Tunai Diterima: ${formatRp(order.cash_received || 0)}`,
+      `Kembalian: ${formatRp(order.change_amount || 0)}`
+    );
+  }
+  lines.push(
+    '------------------------------',
+    'Terima kasih sudah berbelanja!'
+  );
+  return lines.join('\n');
+}
+
+export function buildPosReceiptWaUrl(
+  order: Omit<Order, 'id'>,
+  settings: StoreSetting,
+  overridePhone?: string
+): string {
+  const rawPhone = overridePhone !== undefined ? overridePhone : order.customer_phone;
+  const normalizedPhone = hasValidCustomerWa(rawPhone) ? normalizeWaPhone(rawPhone) : '';
+  const text = buildPosReceiptWaMessage(order, settings);
+  return normalizedPhone
+    ? `https://api.whatsapp.com/send?phone=${normalizedPhone}&text=${encodeURIComponent(text)}`
+    : `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
 }
 
 export function extractYouTubeEmbedUrl(rawUrl: string): string | null {

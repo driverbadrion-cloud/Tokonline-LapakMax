@@ -7,10 +7,13 @@ import {
   CheckCircle2,
   Clock,
   Save,
+  Printer,
+  MessageCircle,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatRp } from '../lib/utils';
+import { buildPosReceiptWaUrl, formatRp, hasValidCustomerWa } from '../lib/utils';
 import { Order, OrderStatus } from '../types';
+import { ReceiptModal } from './ReceiptModal';
 
 type FilterChip = 'Semua' | OrderStatus;
 
@@ -32,9 +35,10 @@ const FILTER_LABELS: Array<{ id: FilterChip; label: string }> = [
 ];
 
 export const OrdersAdminView: React.FC = () => {
-  const { orders, ordersLoaded, updateOrderStatus, updateOrderShipping, showToast } = useStore();
+  const { settings, orders, ordersLoaded, updateOrderStatus, updateOrderShipping, showToast } = useStore();
   const [activeFilter, setActiveFilter] = useState<FilterChip>('Semua');
   const [proofModalUrl, setProofModalUrl] = useState<string | null>(null);
+  const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
   const [shippingDrafts, setShippingDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -197,6 +201,9 @@ export const OrdersAdminView: React.FC = () => {
                     <div key={`${item.id}-${idx}`} className="flex justify-between gap-2">
                       <span className="text-slate-700 truncate">
                         {item.qty}× {item.name}
+                        {item.variant ? (
+                          <span className="text-slate-400"> ({item.variant})</span>
+                        ) : null}
                       </span>
                       <span className="tabular-nums font-semibold text-slate-900 shrink-0">
                         {formatRp(item.price * item.qty)}
@@ -207,6 +214,14 @@ export const OrdersAdminView: React.FC = () => {
                     <div className="flex justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200">
                       <span>PPN 10%</span>
                       <span className="tabular-nums">{formatRp(order.tax_amount)}</span>
+                    </div>
+                  )}
+                  {order.payment_method === 'COD/Cash' && (order.cash_received || 0) > 0 && (
+                    <div className="flex justify-between text-[11px] text-emerald-700 pt-1 border-t border-slate-200">
+                      <span>Tunai: {formatRp(order.cash_received || 0)}</span>
+                      <span className="tabular-nums font-semibold">
+                        Kembali: {formatRp(order.change_amount || 0)}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -246,6 +261,26 @@ export const OrdersAdminView: React.FC = () => {
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
+                    {hasValidCustomerWa(order.customer_phone) && (
+                      <a
+                        href={buildPosReceiptWaUrl(order, settings)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Kirim struk digital ke WA ${order.customer_phone}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition-colors"
+                      >
+                        <MessageCircle className="w-3 h-3" />
+                        WA
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setReceiptOrder(order)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
+                    >
+                      <Printer className="w-3 h-3" />
+                      Struk
+                    </button>
                     {order.status !== 'Diproses' && order.status !== 'Selesai' && (
                       <button
                         type="button"
@@ -314,6 +349,14 @@ export const OrdersAdminView: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {receiptOrder && (
+        <ReceiptModal
+          order={receiptOrder}
+          settings={settings}
+          onClose={() => setReceiptOrder(null)}
+        />
       )}
     </div>
   );

@@ -9,6 +9,8 @@ import {
   RefreshCw,
   Share2,
   Trash2,
+  Download,
+  RotateCcw,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { COMPRESSION_PRESETS, compressImageFast } from '../lib/imageCompression';
@@ -21,7 +23,16 @@ import {
 import { StoreSetting } from '../types';
 
 export const SettingsAdminView: React.FC = () => {
-  const { settings, appUrl, saveSettings, updateAdminPassword, showToast } = useStore();
+  const {
+    settings,
+    appUrl,
+    saveSettings,
+    updateAdminPassword,
+    exportBackupData,
+    importBackupData,
+    resetDemoData,
+    showToast,
+  } = useStore();
   const [form, setForm] = useState<StoreSetting>(settings);
   const [newCategory, setNewCategory] = useState('');
   const [newAdminPassword, setNewAdminPassword] = useState('');
@@ -30,6 +41,7 @@ export const SettingsAdminView: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
     setForm(settings);
@@ -84,6 +96,12 @@ export const SettingsAdminView: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dataUrl }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'Upload file video langsung membutuhkan server backend. Pada hosting statis gratis (Vercel/Netlify), cukup tempel link YouTube atau MP4 langsung.'
+        );
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal mengunggah video.');
       updateField(slot, String(data.url));
@@ -119,6 +137,12 @@ export const SettingsAdminView: React.FC = () => {
           existing_categories: form.categories,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'Saran kategori AI membutuhkan server backend. Pada hosting statis gratis (Vercel/Netlify), silakan tambah kategori secara manual.'
+        );
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menyarankan kategori.');
       const suggested = Array.isArray(data.categories) ? (data.categories as string[]) : [];
@@ -157,10 +181,40 @@ export const SettingsAdminView: React.FC = () => {
     }
   };
 
-  const shareAppUrl = getPublicCatalogUrl(appUrl).replace('/?katalog=1', '');
+  const handleExportBackup = () => {
+    const payload = exportBackupData();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cadangan-toko-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast('File cadangan JSON berhasil diunduh', 'success');
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      importBackupData(text);
+      showToast('Data toko berhasil dipulihkan dari file cadangan!', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal membaca file cadangan.';
+      showToast(msg, 'error');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const shareCatalogUrl = getPublicCatalogUrl(appUrl, form.public_url);
+  const shareAppUrl = shareCatalogUrl.replace('/?katalog=1', '');
   const shareOwnerWaLink = buildWaLink(
     buyerPhone,
-    `Halo! Berikut akses aplikasi Toko Online & POS Anda:\nLink Aplikasi: ${shareAppUrl}\nLink Katalog Pembeli: ${shareAppUrl}/?katalog=1\nPassword Admin Awal: ${buyerPassword}\n\nSilakan segera ganti password di menu Pengaturan.`
+    `Halo! Berikut akses aplikasi Toko Online & POS Anda:\nLink Aplikasi: ${shareAppUrl}\nLink Katalog Pembeli: ${shareCatalogUrl}\nPassword Admin Awal: ${buyerPassword}\n\nSilakan segera ganti password di menu Pengaturan.`
   );
 
   return (
@@ -219,6 +273,21 @@ export const SettingsAdminView: React.FC = () => {
               placeholder="62812xxxxxxxx"
               className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-sky-700"
             />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Link Katalog Publik (Tersimpan untuk Share WhatsApp)
+            </label>
+            <input
+              type="url"
+              value={form.public_url || ''}
+              onChange={(e) => updateField('public_url', e.target.value)}
+              placeholder="Contoh: https://tokoku.vercel.app/?katalog=1"
+              className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-mono text-sky-800 focus:outline-none focus:border-sky-700"
+            />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Tempel alamat publik Vercel/Netlify atau hasil Publish Anda di sini. Semua tombol Share WA &amp; QR katalog otomatis memakai link ini di semua perangkat.
+            </p>
           </div>
         </div>
 
@@ -562,6 +631,72 @@ export const SettingsAdminView: React.FC = () => {
             placeholder="Catatan otomatis yang tampil di produk preloved/bekas..."
             className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-sky-700"
           />
+        </div>
+      </section>
+
+      {/* 9. Cadangan Data Lokal (Tanpa Firebase) */}
+      <section className="bg-white rounded-3xl p-5 shadow-sm space-y-3.5">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900">
+            9. Cadangan &amp; Pemulihan Data (Penyimpanan Lokal)
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Semua produk, pesanan, dan pengaturan tersimpan langsung di perangkat/browser ini tanpa Firebase. Unduh cadangan JSON secara berkala agar aman atau untuk dipindah ke HP/komputer lain.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Unduh Cadangan (JSON)
+          </button>
+
+          <label className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer transition-colors">
+            <Upload className="w-3.5 h-3.5" />
+            Pulihkan dari File JSON
+            <input
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportBackup}
+              className="hidden"
+            />
+          </label>
+
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Data Awal
+            </button>
+          ) : (
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  resetDemoData();
+                  setConfirmReset(false);
+                  showToast('Data toko dikembalikan ke contoh awal', 'info');
+                }}
+                className="px-3.5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+              >
+                Ya, Reset Sekarang
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="px-3 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+              >
+                Batal
+              </button>
+            </div>
+          )}
         </div>
       </section>
 

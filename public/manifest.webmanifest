@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Toko Online & POS",
+  "short_name": "TokoPOS",
+  "description": "Katalog Toko Online, pemesanan cepat via WhatsApp, cek status pesanan, dan kasir POS terintegrasi.",
+  "lang": "id",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0369a1",
+  "background_color": "#f1f5f9",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

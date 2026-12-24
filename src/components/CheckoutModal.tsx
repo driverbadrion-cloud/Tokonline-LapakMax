@@ -137,7 +137,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose }) => {
               <p className="mt-2 text-xs text-slate-600 leading-relaxed">
                 Pesanan sudah tercatat di sistem toko dengan status{' '}
                 <span className="font-semibold text-slate-900">{successOrder.order.status}</span>.
-                Klik tombol di bawah untuk mengirim rincian lengkap ke WhatsApp admin.
+                Simpan ID pesanan di atas untuk mengecek status lewat tombol <strong>Cek Pesanan</strong> di halaman katalog, lalu kirim rincian ke WhatsApp admin.
               </p>
             </div>
 

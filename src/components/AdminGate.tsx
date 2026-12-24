@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, Eye, EyeOff, ShieldCheck, LogIn } from 'lucide-react';
+import { Lock, Eye, EyeOff } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 
 interface AdminGateProps {
@@ -8,45 +8,14 @@ interface AdminGateProps {
 }
 
 export const AdminGate: React.FC<AdminGateProps> = ({ children, tabLabel }) => {
-  const { adminUnlocked, isGoogleAdmin, unlockAdmin, signInAdminGoogle, user } = useStore();
+  const { adminUnlocked, unlockAdmin } = useStore();
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
 
   if (adminUnlocked) {
-    return (
-      <div className="space-y-4">
-        {!isGoogleAdmin && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5 text-xs text-amber-900">
-              <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold">Sinkronisasi Database Admin Belum Terhubung</p>
-                <p className="text-amber-800 mt-0.5">
-                  Masuk dengan akun Google pemilik toko agar dapat membaca pesanan dan menyimpan perubahan ke Firestore.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={async () => {
-                setGoogleLoading(true);
-                await signInAdminGoogle();
-                setGoogleLoading(false);
-              }}
-              disabled={googleLoading}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              {googleLoading ? 'Menghubungkan...' : 'Hubungkan Google Admin'}
-            </button>
-          </div>
-        )}
-        {children}
-      </div>
-    );
+    return <>{children}</>;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -111,28 +80,6 @@ export const AdminGate: React.FC<AdminGateProps> = ({ children, tabLabel }) => {
           {loading ? 'Memeriksa...' : '🔓 Buka Akses Admin'}
         </button>
       </form>
-
-      <div className="pt-3 border-t border-slate-100">
-        {isGoogleAdmin && user ? (
-          <p className="text-[11px] text-center text-emerald-700 font-medium">
-            Terhubung sebagai {user.email}
-          </p>
-        ) : (
-          <button
-            type="button"
-            onClick={async () => {
-              setGoogleLoading(true);
-              await signInAdminGoogle();
-              setGoogleLoading(false);
-            }}
-            disabled={googleLoading}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition-colors disabled:opacity-60"
-          >
-            <LogIn className="w-3.5 h-3.5" />
-            {googleLoading ? 'Menghubungkan...' : 'Masuk Akun Google Pemilik'}
-          </button>
-        )}
-      </div>
     </div>
   );
 };

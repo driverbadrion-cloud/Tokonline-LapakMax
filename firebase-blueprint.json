@@ -18,7 +18,11 @@
         },
         "price": {
           "type": "number",
-          "description": "Harga satuan dalam Rupiah."
+          "description": "Harga jual satuan dalam Rupiah."
+        },
+        "original_price": {
+          "type": "number",
+          "description": "Harga normal / coret sebelum promo (opsional, 0 jika tidak promo)."
         },
         "stock": {
           "type": "number",
@@ -28,6 +32,15 @@
           "type": "string",
           "description": "Label singkat produk (Ready, Preeloved (Bekas), Terlaris, Promo, Baru).",
           "maxLength": 40
+        },
+        "description": {
+          "type": "string",
+          "description": "Deskripsi lengkap produk (opsional).",
+          "maxLength": 1000
+        },
+        "variants": {
+          "type": "array",
+          "description": "Daftar varian ukuran atau warna opsional (maks 20 opsi)."
         },
         "image": {
           "type": "string",
@@ -105,6 +118,14 @@
         "total_amount": {
           "type": "number",
           "description": "Total akhir transaksi."
+        },
+        "cash_received": {
+          "type": "number",
+          "description": "Uang tunai diterima di kasir POS (opsional)."
+        },
+        "change_amount": {
+          "type": "number",
+          "description": "Kembalian tunai di kasir POS (opsional)."
         },
         "status": {
           "type": "string",
@@ -186,6 +207,7 @@
         "ad_video_1": { "type": "string", "maxLength": 500 },
         "ad_video_2": { "type": "string", "maxLength": 500 },
         "ad_video_3": { "type": "string", "maxLength": 500 },
+        "public_url": { "type": "string", "description": "Link katalog publik tersimpan untuk dibagikan ke WhatsApp.", "maxLength": 300 },
         "is_primary": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -210,6 +232,38 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "createdAt"]
+    },
+    "OrderTracking": {
+      "title": "OrderTracking",
+      "description": "Data status pelacakan pesanan tanpa PII agar pembeli dapat cek status via Order ID tanpa membuka koleksi orders.",
+      "type": "object",
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "pattern": "^ORD-[0-9]{6}$",
+          "maxLength": 16
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Menunggu Pembayaran",
+            "Sudah Dibayar (Verifikasi)",
+            "Diproses",
+            "Dikirim",
+            "Selesai"
+          ]
+        },
+        "delivery_method": {
+          "type": "string",
+          "enum": ["Kurir Toko", "Ambil Sendiri", "Ojek Online", "Luar Kota", "Kasir (POS)"]
+        },
+        "shipping_fee": { "type": "number" },
+        "total_amount": { "type": "number" },
+        "order_date": { "type": "string", "maxLength": 60 },
+        "item_count": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["order_id", "status", "delivery_method", "shipping_fee", "total_amount", "order_date", "item_count", "updatedAt"]
     }
   },
   "firestore": {
@@ -220,6 +274,10 @@
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
       "description": "Pesanan pelanggan (PII terisolasi: create publik untuk checkout, read/list/update/delete hanya admin)."
+    },
+    "/order_tracking/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderTracking" },
+      "description": "Pelacakan status pesanan bebas PII berbasis exact Order ID (get only, list dilarang)."
     },
     "/store_settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSetting" },

@@ -10,19 +10,25 @@ import {
   Share2,
   CreditCard,
   RotateCcw,
+  PackageCheck,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { DEFAULT_PRELOVED_NOTE } from '../lib/defaultData';
 import {
   buildWaLink,
+  calcDiscountPercent,
   extractYouTubeEmbedUrl,
   formatRp,
+  getCartItemKey,
   isImportProduct,
   isPrelovedProduct,
 } from '../lib/utils';
+import { Product } from '../types';
 import { AppImage } from './AppImage';
 import { ShareCatalogModal } from './ShareCatalogModal';
 import { CheckoutModal } from './CheckoutModal';
+import { ProductDetailModal } from './ProductDetailModal';
+import { OrderTrackingModal } from './OrderTrackingModal';
 
 export const StorefrontView: React.FC = () => {
   const {
@@ -43,6 +49,8 @@ export const StorefrontView: React.FC = () => {
   const [quickFilter, setQuickFilter] = useState<'none' | 'preloved' | 'impor'>('none');
   const [showShareModal, setShowShareModal] = useState(false);
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  const [showTrackingModal, setShowTrackingModal] = useState(false);
+  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
 
   const adVideos = useMemo(() => {
     return [settings.ad_video_1, settings.ad_video_2, settings.ad_video_3]
@@ -105,14 +113,24 @@ export const StorefrontView: React.FC = () => {
             <span className="inline-flex items-center px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-[11px] font-semibold tracking-wide text-white">
               ✨ Selamat Datang
             </span>
-            <button
-              type="button"
-              onClick={() => setShowShareModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition-colors whitespace-nowrap"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>📢 Share Katalog via WA &amp; Medsos</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTrackingModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                <PackageCheck className="w-3.5 h-3.5" />
+                <span>📦 Cek Pesanan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowShareModal(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition-colors whitespace-nowrap"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>📢 Share Katalog via WA</span>
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center gap-3.5">
@@ -325,10 +343,14 @@ export const StorefrontView: React.FC = () => {
               {filteredProducts.map((product) => {
                 const isPreloved = isPrelovedProduct(product);
                 const outOfStock = product.stock <= 0;
+                const lowStock = product.stock > 0 && product.stock <= 3;
+                const discountPct = calcDiscountPercent(product.price, product.original_price);
+                const hasVariants = Boolean(product.variants && product.variants.length > 0);
                 return (
                   <article
                     key={product.id}
-                    className="bg-white rounded-2xl shadow-sm overflow-hidden flex flex-col transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-md"
+                    onClick={() => setDetailProduct(product)}
+                    className="bg-white rounded-2xl shadow-sm overflow-hidden flex flex-col cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-md"
                   >
                     <div className="relative aspect-square bg-slate-100 overflow-hidden">
                       <AppImage
@@ -337,43 +359,66 @@ export const StorefrontView: React.FC = () => {
                         fallbackLabel={product.name}
                         className="w-full h-full object-cover"
                       />
-                      {product.badge && (
-                        <span
-                          className={`absolute top-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-semibold shadow-sm ${
-                            isPreloved
-                              ? 'bg-amber-600 text-white'
-                              : product.badge.toLowerCase().includes('promo')
-                                ? 'bg-rose-600 text-white'
-                                : product.badge.toLowerCase().includes('terlaris')
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-sky-700 text-white'
-                          }`}
-                        >
-                          {product.badge}
-                        </span>
-                      )}
+                      <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
+                        {product.badge && (
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold shadow-sm ${
+                              isPreloved
+                                ? 'bg-amber-600 text-white'
+                                : product.badge.toLowerCase().includes('promo')
+                                  ? 'bg-rose-600 text-white'
+                                  : product.badge.toLowerCase().includes('terlaris')
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-sky-700 text-white'
+                            }`}
+                          >
+                            {product.badge}
+                          </span>
+                        )}
+                        {discountPct > 0 && (
+                          <span className="px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-extrabold shadow-sm">
+                            Hemat {discountPct}%
+                          </span>
+                        )}
+                      </div>
                       <span
                         className={`absolute bottom-2 right-2 px-2 py-0.5 rounded-lg text-[10px] font-semibold tabular-nums backdrop-blur-sm ${
                           outOfStock
                             ? 'bg-rose-600/90 text-white'
-                            : 'bg-slate-900/75 text-white'
+                            : lowStock
+                              ? 'bg-amber-500 text-white'
+                              : 'bg-slate-900/75 text-white'
                         }`}
                       >
-                        {outOfStock ? 'Habis' : `Stok ${product.stock}`}
+                        {outOfStock
+                          ? 'Habis'
+                          : lowStock
+                            ? `Sisa ${product.stock}!`
+                            : `Stok ${product.stock}`}
                       </span>
                     </div>
 
                     <div className="p-3 flex flex-col flex-1 gap-1.5">
-                      <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase truncate">
-                        {product.category || 'Umum'}
-                      </span>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase truncate">
+                          {product.category || 'Umum'}
+                        </span>
+                        {hasVariants && (
+                          <span className="text-[10px] font-semibold text-sky-700 shrink-0">
+                            {product.variants!.length} varian
+                          </span>
+                        )}
+                      </div>
                       <h3 className="text-xs font-bold text-slate-900 leading-snug line-clamp-2 min-h-[2.1rem]">
                         {product.name}
                       </h3>
 
                       {isPreloved && (
-                        <div className="p-2 rounded-xl bg-amber-50 border border-amber-100 text-[10px] text-amber-900 leading-snug space-y-1">
-                          <p className="line-clamp-3">{prelovedText}</p>
+                        <div
+                          className="p-2 rounded-xl bg-amber-50 border border-amber-100 text-[10px] text-amber-900 leading-snug space-y-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <p className="line-clamp-2">{prelovedText}</p>
                           {csPhone && (
                             <a
                               href={buildWaLink(
@@ -391,16 +436,34 @@ export const StorefrontView: React.FC = () => {
                         </div>
                       )}
 
-                      <div className="mt-auto pt-2 flex items-center justify-between gap-2">
-                        <span className="text-xs sm:text-sm font-extrabold text-sky-800 tabular-nums truncate">
-                          {formatRp(product.price)}
-                        </span>
+                      <div className="mt-auto pt-2 flex items-end justify-between gap-2">
+                        <div className="min-w-0">
+                          {discountPct > 0 && (
+                            <span className="block text-[10px] text-slate-400 line-through tabular-nums leading-none mb-0.5">
+                              {formatRp(product.original_price || 0)}
+                            </span>
+                          )}
+                          <span className="block text-xs sm:text-sm font-extrabold text-sky-800 tabular-nums truncate">
+                            {formatRp(product.price)}
+                          </span>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => addToCart(product)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (hasVariants) {
+                              setDetailProduct(product);
+                            } else {
+                              addToCart(product);
+                            }
+                          }}
                           disabled={outOfStock}
                           className="w-8 h-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shrink-0 transition-colors disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
-                          aria-label={`Tambah ${product.name} ke keranjang`}
+                          aria-label={
+                            hasVariants
+                              ? `Pilih varian ${product.name}`
+                              : `Tambah ${product.name} ke keranjang`
+                          }
                         >
                           <Plus className="w-4 h-4 stroke-[2.5]" />
                         </button>
@@ -438,49 +501,54 @@ export const StorefrontView: React.FC = () => {
           ) : (
             <>
               <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1">
-                {cart.map((item) => (
-                  <div key={item.id} className="flex gap-2.5 items-center">
-                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-slate-100 shrink-0">
-                      <AppImage src={item.image} alt={item.name} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-semibold text-slate-900 truncate">{item.name}</p>
-                      <p className="text-[11px] font-bold text-sky-700 tabular-nums">
-                        {formatRp(item.price)}
-                      </p>
-                      <div className="mt-1 flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(item.id, item.qty - 1)}
-                          className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700"
-                          aria-label="Kurangi jumlah"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="text-xs font-semibold tabular-nums w-6 text-center">
-                          {item.qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(item.id, item.qty + 1)}
-                          disabled={item.qty >= item.stock}
-                          className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 disabled:opacity-40"
-                          aria-label="Tambah jumlah"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
+                {cart.map((item) => {
+                  const key = item.cartKey || getCartItemKey(item.id, item.variant);
+                  return (
+                    <div key={key} className="flex gap-2.5 items-center">
+                      <div className="w-12 h-12 rounded-xl overflow-hidden bg-slate-100 shrink-0">
+                        <AppImage src={item.image} alt={item.name} />
                       </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 truncate">{item.name}</p>
+                        {item.variant && (
+                          <p className="text-[10px] text-slate-500 truncate">{item.variant}</p>
+                        )}
+                        <p className="text-[11px] font-bold text-sky-700 tabular-nums">
+                          {formatRp(item.price)}
+                        </p>
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(key, item.qty - 1)}
+                            className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700"
+                            aria-label="Kurangi jumlah"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="text-xs font-semibold tabular-nums w-6 text-center">
+                            {item.qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(key, item.qty + 1)}
+                            className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700"
+                            aria-label="Tambah jumlah"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(key)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
+                        aria-label="Hapus item"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => removeFromCart(item.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
-                      aria-label="Hapus item"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="pt-3 border-t border-slate-100 space-y-3">
@@ -518,6 +586,13 @@ export const StorefrontView: React.FC = () => {
 
       {showShareModal && <ShareCatalogModal onClose={() => setShowShareModal(false)} />}
       {showCheckoutModal && <CheckoutModal onClose={() => setShowCheckoutModal(false)} />}
+      {showTrackingModal && <OrderTrackingModal onClose={() => setShowTrackingModal(false)} />}
+      {detailProduct && (
+        <ProductDetailModal
+          product={detailProduct}
+          onClose={() => setDetailProduct(null)}
+        />
+      )}
     </div>
   );
 };

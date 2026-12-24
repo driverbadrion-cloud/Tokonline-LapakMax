@@ -11,6 +11,8 @@ import { SettingsAdminView } from './components/SettingsAdminView';
 import { SpeedView } from './components/SpeedView';
 import { AdminGate } from './components/AdminGate';
 import { AppImage } from './components/AppImage';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppTab } from './types';
 
 const AppShell: React.FC = () => {
@@ -32,6 +34,7 @@ const AppShell: React.FC = () => {
     return (
       <div className="min-h-screen bg-slate-100">
         <StorefrontView />
+        <OfflineIndicator />
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -79,20 +82,23 @@ const AppShell: React.FC = () => {
               </div>
             </div>
 
-            {adminUnlocked && (
-              <button
-                type="button"
-                onClick={() => {
-                  lockAdmin();
-                  setActiveTab('toko');
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">🔒 Keluar Admin</span>
-                <span className="sm:hidden">Keluar</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              <PWAInstallButton />
+              {adminUnlocked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    lockAdmin();
+                    setActiveTab('toko');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">🔒 Keluar Admin</span>
+                  <span className="sm:hidden">Keluar</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Navigation Tabs */}
@@ -163,6 +169,7 @@ const AppShell: React.FC = () => {
         )}
       </main>
 
+      <OfflineIndicator />
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );

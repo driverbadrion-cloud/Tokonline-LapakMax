@@ -3,8 +3,11 @@ export interface Product {
   name: string;
   category: string;
   price: number;
+  original_price?: number;
   stock: number;
   badge: string;
+  description?: string;
+  variants?: string[];
   image: string;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -16,6 +19,7 @@ export interface OrderItem {
   price: number;
   qty: number;
   image: string;
+  variant?: string;
 }
 
 export type OrderStatus =
@@ -47,11 +51,24 @@ export interface Order {
   shipping_fee: number;
   tax_amount: number;
   total_amount: number;
+  cash_received?: number;
+  change_amount?: number;
   status: OrderStatus;
   proof_of_payment: string;
   order_date: string;
   source: 'online' | 'pos';
   createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface OrderTracking {
+  order_id: string;
+  status: OrderStatus;
+  delivery_method: DeliveryMethod;
+  shipping_fee: number;
+  total_amount: number;
+  order_date: string;
+  item_count: number;
   updatedAt?: unknown;
 }
 
@@ -75,6 +92,7 @@ export interface StoreSetting {
   ad_video_1: string;
   ad_video_2: string;
   ad_video_3: string;
+  public_url?: string;
   is_primary: boolean;
   updatedAt?: unknown;
 }
@@ -87,6 +105,8 @@ export interface CartItem {
   image: string;
   stock: number;
   badge?: string;
+  variant?: string;
+  cartKey?: string;
 }
 
 export type AppTab = 'toko' | 'pos' | 'produk' | 'pesanan' | 'pengaturan' | 'speed';
@@ -119,6 +139,8 @@ export const LIMITS = {
   PRODUCT_NAME_MAX: 120,
   PRODUCT_CATEGORY_MAX: 60,
   PRODUCT_BADGE_MAX: 40,
+  PRODUCT_DESCRIPTION_MAX: 1000,
+  PRODUCT_VARIANTS_MAX: 20,
   PRODUCT_IMAGE_MAX: 200000,
   ORDER_NAME_MAX: 120,
   ORDER_PHONE_MAX: 30,
@@ -134,6 +156,7 @@ export const LIMITS = {
   STORE_BANNER_MAX: 260000,
   STORE_QRIS_IMAGE_MAX: 200000,
   STORE_CATEGORIES_MAX: 30,
+  STORE_PUBLIC_URL_MAX: 300,
   ORDER_ID_PATTERN: /^ORD-[0-9]{6}$/,
 } as const;
 

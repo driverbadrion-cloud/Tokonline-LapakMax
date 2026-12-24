@@ -627,9 +627,27 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.resolve(distDir, 'index.html'));
+    const indexHtmlPath = path.resolve(distDir, 'index.html');
+    const baseHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf-8') : '';
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req: Request, res: Response) => {
+      const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      const origin = host ? `${proto}://${host}` : (process.env.APP_URL || '').replace(/\/$/, '');
+      const safePageUrl = `${origin}${req.originalUrl || '/'}`;
+      const absOgImage = `${origin}/src/assets/images/hero_toko_banner_1798032564627.jpg`;
+      if (baseHtml) {
+        const safeUrl = safePageUrl.replace(/"/g, '&quot;');
+        const safeImg = absOgImage.replace(/"/g, '&quot;');
+        const html = baseHtml
+          .replace(
+            '<meta property="og:image" content="/src/assets/images/hero_toko_banner_1798032564627.jpg" />',
+            `<meta property="og:url" content="${safeUrl}" />\n    <meta property="og:image" content="${safeImg}" />`
+          );
+        res.type('html').send(html);
+      } else {
+        res.sendFile(indexHtmlPath);
+      }
     });
   }
 

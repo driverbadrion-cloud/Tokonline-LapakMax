@@ -38,12 +38,18 @@ service cloud.firestore {
     // --- Validation Blueprints ---
     function isValidProduct(data) {
       return data.keys().hasAll(['name', 'category', 'price', 'stock', 'badge', 'image', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'category', 'price', 'stock', 'badge', 'image', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'category', 'price', 'original_price', 'stock',
+          'badge', 'description', 'variants', 'image', 'createdAt', 'updatedAt'
+        ])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.category is string && data.category.size() <= 60
         && data.price is number && data.price >= 0 && data.price <= 1000000000
+        && (!('original_price' in data) || (data.original_price is number && data.original_price >= 0 && data.original_price <= 1000000000))
         && data.stock is number && data.stock >= 0 && data.stock <= 1000000
         && data.badge is string && data.badge.size() <= 40
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && (!('variants' in data) || (data.variants is list && data.variants.size() <= 20 && (data.variants.size() == 0 || data.variants[0] is string)))
         && data.image is string && data.image.size() <= 200000
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -59,8 +65,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'order_id', 'customer_name', 'customer_phone', 'address',
           'delivery_method', 'payment_method', 'notes', 'items',
-          'shipping_fee', 'tax_amount', 'total_amount', 'status',
-          'proof_of_payment', 'order_date', 'source', 'createdAt', 'updatedAt'
+          'shipping_fee', 'tax_amount', 'total_amount', 'cash_received', 'change_amount',
+          'status', 'proof_of_payment', 'order_date', 'source', 'createdAt', 'updatedAt'
         ])
         && data.order_id is string && data.order_id.size() <= 16 && data.order_id.matches('^ORD-[0-9]{6}$')
         && data.customer_name is string && data.customer_name.size() >= 1 && data.customer_name.size() <= 120
@@ -73,11 +79,32 @@ service cloud.firestore {
         && data.shipping_fee is number && data.shipping_fee >= 0 && data.shipping_fee <= 10000000
         && data.tax_amount is number && data.tax_amount >= 0 && data.tax_amount <= 100000000
         && data.total_amount is number && data.total_amount >= 0 && data.total_amount <= 1000000000
+        && (!('cash_received' in data) || (data.cash_received is number && data.cash_received >= 0 && data.cash_received <= 10000000000))
+        && (!('change_amount' in data) || (data.change_amount is number && data.change_amount >= 0 && data.change_amount <= 10000000000))
         && data.status is string && data.status in ['Menunggu Pembayaran', 'Sudah Dibayar (Verifikasi)', 'Diproses', 'Dikirim', 'Selesai']
         && data.proof_of_payment is string && data.proof_of_payment.size() <= 250000
         && data.order_date is string && data.order_date.size() <= 60
         && data.source is string && data.source in ['online', 'pos']
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderTracking(data) {
+      return data.keys().hasAll([
+          'order_id', 'status', 'delivery_method', 'shipping_fee',
+          'total_amount', 'order_date', 'item_count', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'order_id', 'status', 'delivery_method', 'shipping_fee',
+          'total_amount', 'order_date', 'item_count', 'updatedAt'
+        ])
+        && data.order_id is string && data.order_id.size() <= 16 && data.order_id.matches('^ORD-[0-9]{6}$')
+        && data.status is string && data.status in ['Menunggu Pembayaran', 'Sudah Dibayar (Verifikasi)', 'Diproses', 'Dikirim', 'Selesai']
+        && data.delivery_method is string && data.delivery_method in ['Kurir Toko', 'Ambil Sendiri', 'Ojek Online', 'Luar Kota', 'Kasir (POS)']
+        && data.shipping_fee is number && data.shipping_fee >= 0 && data.shipping_fee <= 10000000
+        && data.total_amount is number && data.total_amount >= 0 && data.total_amount <= 1000000000
+        && data.order_date is string && data.order_date.size() <= 60
+        && data.item_count is number && data.item_count >= 1 && data.item_count <= 1000
         && data.updatedAt is timestamp;
     }
 
@@ -88,7 +115,7 @@ service cloud.firestore {
           'logo_image', 'banner_image', 'preloved_note', 'categories',
           'qris_note', 'qris_image', 'bank_name', 'bank_number',
           'bank_holder', 'catalog_message', 'ongkir',
-          'ad_video_1', 'ad_video_2', 'ad_video_3', 'is_primary', 'updatedAt'
+          'ad_video_1', 'ad_video_2', 'ad_video_3', 'public_url', 'is_primary', 'updatedAt'
         ])
         && data.store_name is string && data.store_name.size() >= 1 && data.store_name.size() <= 100
         && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 240))
@@ -109,6 +136,7 @@ service cloud.firestore {
         && (!('ad_video_1' in data) || (data.ad_video_1 is string && data.ad_video_1.size() <= 500))
         && (!('ad_video_2' in data) || (data.ad_video_2 is string && data.ad_video_2.size() <= 500))
         && (!('ad_video_3' in data) || (data.ad_video_3 is string && data.ad_video_3.size() <= 500))
+        && (!('public_url' in data) || (data.public_url is string && data.public_url.size() <= 300))
         && data.is_primary is bool
         && data.updatedAt is timestamp;
     }
@@ -179,6 +207,29 @@ service cloud.firestore {
       allow delete: if isValidId(orderId) && isAdmin();
     }
 
+    // 2b. PII-free Order Tracking (get by exact ORD-###### ID only; listing forbidden)
+    match /order_tracking/{orderId} {
+      allow get: if isValidId(orderId) && orderId.matches('^ORD-[0-9]{6}$');
+      allow list: if false;
+      allow create: if isValidId(orderId)
+        && orderId.matches('^ORD-[0-9]{6}$')
+        && isValidOrderTracking(incoming())
+        && incoming().order_id == orderId
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().status == 'Selesai') ||
+          incoming().status in ['Menunggu Pembayaran', 'Sudah Dibayar (Verifikasi)']
+        );
+      allow update: if isValidId(orderId)
+        && orderId.matches('^ORD-[0-9]{6}$')
+        && isValidOrderTracking(incoming())
+        && incoming().order_id == existing().order_id
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'shipping_fee', 'total_amount', 'updatedAt']);
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
     // 3. Public Store Settings
     match /store_settings/{settingId} {
       allow get: if isValidId(settingId);
@@ -196,7 +247,7 @@ service cloud.firestore {
           'logo_image', 'banner_image', 'preloved_note', 'categories',
           'qris_note', 'qris_image', 'bank_name', 'bank_number',
           'bank_holder', 'catalog_message', 'ongkir',
-          'ad_video_1', 'ad_video_2', 'ad_video_3', 'is_primary', 'updatedAt'
+          'ad_video_1', 'ad_video_2', 'ad_video_3', 'public_url', 'is_primary', 'updatedAt'
         ]);
       allow delete: if isValidId(settingId) && isAdmin();
     }

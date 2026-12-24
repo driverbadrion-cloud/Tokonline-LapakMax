@@ -10,24 +10,30 @@ import {
   Loader2,
   Copy,
   ExternalLink,
-  Database,
+  Check,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { COMPRESSION_PRESETS, compressImageFast } from '../lib/imageCompression';
-import { buildWaLink, formatBytes, formatRp, getPublicCatalogUrl, normalizeDirectImageUrl } from '../lib/utils';
-import { AiPriceEstimate, BADGE_OPTIONS, Product } from '../types';
+import {
+  buildWaLink,
+  calcDiscountPercent,
+  formatBytes,
+  formatRp,
+  getPublicCatalogUrl,
+  normalizeDirectImageUrl,
+} from '../lib/utils';
+import { AiPriceEstimate, BADGE_OPTIONS, LIMITS, Product } from '../types';
 import { AppImage } from './AppImage';
 
 export const ProductsAdminView: React.FC = () => {
   const {
     products,
-    usingDemoProducts,
     settings,
     appUrl,
     addProduct,
     updateProduct,
+    quickUpdateProduct,
     deleteProduct,
-    seedDemoCatalog,
     showToast,
   } = useStore();
 
@@ -35,20 +41,29 @@ export const ProductsAdminView: React.FC = () => {
   const [showFormModal, setShowFormModal] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Product | null>(null);
   const [shareProduct, setShareProduct] = useState<Product | null>(null);
-  const [seeding, setSeeding] = useState(false);
 
   // Form states
   const [name, setName] = useState('');
   const [category, setCategory] = useState(settings.categories[0] || 'Umum');
   const [badge, setBadge] = useState('Ready');
   const [price, setPrice] = useState('');
+  const [originalPrice, setOriginalPrice] = useState('');
   const [stock, setStock] = useState('10');
+  const [description, setDescription] = useState('');
+  const [variants, setVariants] = useState<string[]>([]);
+  const [variantInput, setVariantInput] = useState('');
   const [image, setImage] = useState('');
   const [imageMode, setImageMode] = useState<'upload' | 'url'>('upload');
   const [ecoCompress, setEcoCompress] = useState(true);
   const [compressInfo, setCompressInfo] = useState('');
   const [compressing, setCompressing] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Inline Quick-Edit states (Harga & Stok)
+  const [quickEditId, setQuickEditId] = useState<string | null>(null);
+  const [quickPrice, setQuickPrice] = useState('');
+  const [quickStock, setQuickStock] = useState('');
+  const [quickSaving, setQuickSaving] = useState(false);
 
   // AI Price Estimation states
   const [aiLoading, setAiLoading] = useState(false);
@@ -61,7 +76,11 @@ export const ProductsAdminView: React.FC = () => {
     setCategory(settings.categories[0] || 'Umum');
     setBadge('Ready');
     setPrice('');
+    setOriginalPrice('');
     setStock('10');
+    setDescription('');
+    setVariants([]);
+    setVariantInput('');
     setImage('');
     setCompressInfo('');
     setAiEstimate(null);
@@ -76,13 +95,64 @@ export const ProductsAdminView: React.FC = () => {
     setCategory(product.category || settings.categories[0] || 'Umum');
     setBadge(product.badge || 'Ready');
     setPrice(String(product.price));
+    setOriginalPrice(product.original_price && product.original_price > 0 ? String(product.original_price) : '');
     setStock(String(product.stock));
+    setDescription(product.description || '');
+    setVariants(Array.isArray(product.variants) ? [...product.variants] : []);
+    setVariantInput('');
     setImage(product.image);
     setCompressInfo('');
     setAiEstimate(null);
     setAiError('');
     setImageMode(product.image.startsWith('data:') ? 'upload' : 'url');
     setShowFormModal(true);
+  };
+
+  const handleAddVariant = () => {
+    const trimmed = variantInput.trim().slice(0, 40);
+    if (!trimmed) return;
+    if (variants.includes(trimmed)) {
+      setVariantInput('');
+      return;
+    }
+    if (variants.length >= LIMITS.PRODUCT_VARIANTS_MAX) {
+      showToast(`Maksimal ${LIMITS.PRODUCT_VARIANTS_MAX} varian per produk`, 'info');
+      return;
+    }
+    setVariants((prev) => [...prev, trimmed]);
+    setVariantInput('');
+  };
+
+  const startQuickEdit = (p: Product) => {
+    setQuickEditId(p.id);
+    setQuickPrice(String(p.price));
+    setQuickStock(String(p.stock));
+  };
+
+  const cancelQuickEdit = () => {
+    setQuickEditId(null);
+    setQuickPrice('');
+    setQuickStock('');
+  };
+
+  const saveQuickEdit = async (p: Product) => {
+    const pNum = Number(quickPrice);
+    const sNum = Number(quickStock);
+    if (!Number.isFinite(pNum) || pNum < 0 || !Number.isFinite(sNum) || sNum < 0) {
+      showToast('Harga atau stok tidak valid', 'error');
+      return;
+    }
+    setQuickSaving(true);
+    try {
+      await quickUpdateProduct(p.id, { price: Math.round(pNum), stock: Math.round(sNum) });
+      showToast(`Harga & stok ${p.name} diperbarui`, 'success');
+      cancelQuickEdit();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal memperbarui cepat.';
+      showToast(msg, 'error');
+    } finally {
+      setQuickSaving(false);
+    }
   };
 
   const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -126,6 +196,12 @@ export const ProductsAdminView: React.FC = () => {
           badge,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'Fitur AI membutuhkan server backend. Pada hosting statis gratis (Vercel/Netlify), silakan isi harga manual atau gunakan tautan Shopee/Tokopedia/OLX di bawah.'
+        );
+      }
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'Gagal memperkirakan harga.');
@@ -159,10 +235,13 @@ export const ProductsAdminView: React.FC = () => {
         category: category.trim(),
         badge: badge.trim() || 'Ready',
         price: Math.round(priceNum),
+        original_price: Math.max(0, Math.round(Number(originalPrice) || 0)),
         stock: Math.max(0, Math.round(Number(stock) || 0)),
+        description: description.trim().slice(0, LIMITS.PRODUCT_DESCRIPTION_MAX),
+        variants,
         image: image.trim(),
       };
-      if (editingProduct && !usingDemoProducts) {
+      if (editingProduct) {
         await updateProduct(editingProduct.id, payload);
         showToast('Produk berhasil diperbarui', 'success');
       } else {
@@ -190,21 +269,17 @@ export const ProductsAdminView: React.FC = () => {
     }
   };
 
-  const handleSeed = async () => {
-    setSeeding(true);
-    try {
-      await seedDemoCatalog();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal memuat data awal.';
-      showToast(msg, 'error');
-    } finally {
-      setSeeding(false);
-    }
-  };
-
-  const catalogUrl = getPublicCatalogUrl(appUrl);
+  const catalogUrl = getPublicCatalogUrl(appUrl, settings.public_url);
   const shareText = shareProduct
-    ? `*${shareProduct.name}*\nHarga: ${formatRp(shareProduct.price)}\nKategori: ${shareProduct.category}\nStatus: ${shareProduct.badge}\nStok: ${shareProduct.stock}\n\nPesan sekarang di ${settings.store_name}:\n${catalogUrl}`
+    ? `*${shareProduct.name}*\nHarga: ${formatRp(shareProduct.price)}${
+        calcDiscountPercent(shareProduct.price, shareProduct.original_price) > 0
+          ? ` (Hemat ${calcDiscountPercent(shareProduct.price, shareProduct.original_price)}% dari ${formatRp(shareProduct.original_price || 0)})`
+          : ''
+      }\nKategori: ${shareProduct.category}\nStatus: ${shareProduct.badge}\nStok: ${shareProduct.stock}${
+        shareProduct.variants && shareProduct.variants.length > 0
+          ? `\nVarian: ${shareProduct.variants.join(', ')}`
+          : ''
+      }\n\nPesan sekarang di ${settings.store_name}:\n\n${catalogUrl}`
     : '';
 
   return (
@@ -213,21 +288,10 @@ export const ProductsAdminView: React.FC = () => {
         <div>
           <h2 className="text-sm font-bold text-slate-900">Manajemen Produk</h2>
           <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-            Total {products.length} produk {usingDemoProducts ? '(tampilan awal — belum disimpan ke database)' : 'aktif di database'}
+            Total {products.length} produk tersimpan di perangkat ini
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {usingDemoProducts && (
-            <button
-              type="button"
-              onClick={handleSeed}
-              disabled={seeding}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-semibold transition-colors disabled:opacity-60"
-            >
-              <Database className="w-4 h-4" />
-              {seeding ? 'Menyimpan...' : 'Muat Katalog Awal (5 Produk)'}
-            </button>
-          )}
           <button
             type="button"
             onClick={openAddModal}
@@ -254,76 +318,159 @@ export const ProductsAdminView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {products.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-xl overflow-hidden bg-slate-100 shrink-0">
-                        <AppImage src={p.image} alt={p.name} />
+              {products.map((p) => {
+                const isQuickEditing = quickEditId === p.id;
+                const discountPct = calcDiscountPercent(p.price, p.original_price);
+                return (
+                  <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-11 h-11 rounded-xl overflow-hidden bg-slate-100 shrink-0">
+                          <AppImage src={p.image} alt={p.name} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 truncate max-w-[180px] sm:max-w-[260px]">
+                            {p.name}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            <span className="sm:hidden">{p.category} · {p.badge}</span>
+                            {p.variants && p.variants.length > 0 && (
+                              <span className="sm:ml-0 ml-1 text-sky-700 font-semibold">
+                                {p.variants.length} varian
+                              </span>
+                            )}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="font-bold text-slate-900 truncate max-w-[180px] sm:max-w-[260px]">
-                          {p.name}
-                        </p>
-                        <p className="text-[11px] text-slate-400 sm:hidden">
-                          {p.category} · {p.badge}
-                        </p>
+                    </td>
+                    <td className="py-3 px-3 text-slate-600 hidden sm:table-cell">{p.category}</td>
+                    <td className="py-3 px-3 hidden md:table-cell">
+                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-medium">
+                        {p.badge}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      {isQuickEditing ? (
+                        <input
+                          type="number"
+                          min={0}
+                          value={quickPrice}
+                          onChange={(e) => setQuickPrice(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') saveQuickEdit(p);
+                            if (e.key === 'Escape') cancelQuickEdit();
+                          }}
+                          className="w-24 px-2 py-1 rounded-lg bg-white border border-sky-400 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-200"
+                          aria-label="Edit cepat harga"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => startQuickEdit(p)}
+                          title="Ketuk untuk edit cepat harga & stok"
+                          className="text-left group"
+                        >
+                          <span className="font-bold text-sky-800 tabular-nums group-hover:underline block">
+                            {formatRp(p.price)}
+                          </span>
+                          {discountPct > 0 && (
+                            <span className="text-[10px] text-rose-600 font-semibold tabular-nums">
+                              -{discountPct}% dari {formatRp(p.original_price || 0)}
+                            </span>
+                          )}
+                        </button>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 tabular-nums">
+                      {isQuickEditing ? (
+                        <input
+                          type="number"
+                          min={0}
+                          value={quickStock}
+                          onChange={(e) => setQuickStock(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') saveQuickEdit(p);
+                            if (e.key === 'Escape') cancelQuickEdit();
+                          }}
+                          className="w-16 px-2 py-1 rounded-lg bg-white border border-sky-400 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-200"
+                          aria-label="Edit cepat stok"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => startQuickEdit(p)}
+                          title="Ketuk untuk edit cepat harga & stok"
+                          className={`font-semibold hover:underline ${
+                            p.stock <= 0
+                              ? 'text-rose-600'
+                              : p.stock <= 3
+                                ? 'text-amber-600'
+                                : 'text-emerald-700'
+                          }`}
+                        >
+                          {p.stock}
+                        </button>
+                      )}
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {isQuickEditing ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={quickSaving}
+                              onClick={() => saveQuickEdit(p)}
+                              className="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition-colors disabled:opacity-50"
+                              title="Simpan Cepat"
+                            >
+                              {quickSaving ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={cancelQuickEdit}
+                              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
+                              title="Batal"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setShareProduct(p)}
+                              className="p-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 transition-colors"
+                              title="Bagikan Produk"
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(p)}
+                              className="p-2 rounded-xl bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-700 transition-colors"
+                              title="Edit Produk Lengkap"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete(p)}
+                              className="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition-colors"
+                              title="Hapus Produk"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
                       </div>
-                    </div>
-                  </td>
-                  <td className="py-3 px-3 text-slate-600 hidden sm:table-cell">{p.category}</td>
-                  <td className="py-3 px-3 hidden md:table-cell">
-                    <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-medium">
-                      {p.badge}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 font-bold text-sky-800 tabular-nums whitespace-nowrap">
-                    {formatRp(p.price)}
-                  </td>
-                  <td className="py-3 px-3 tabular-nums">
-                    <span
-                      className={`font-semibold ${
-                        p.stock <= 0
-                          ? 'text-rose-600'
-                          : p.stock <= 3
-                            ? 'text-amber-600'
-                            : 'text-emerald-700'
-                      }`}
-                    >
-                      {p.stock}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setShareProduct(p)}
-                        className="p-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 transition-colors"
-                        title="Bagikan Produk"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(p)}
-                        className="p-2 rounded-xl bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-700 transition-colors"
-                        title="Edit Produk"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDelete(p)}
-                        disabled={usingDemoProducts}
-                        className="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition-colors disabled:opacity-40"
-                        title="Hapus Produk"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -631,10 +778,10 @@ export const ProductsAdminView: React.FC = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Harga (Rp) *
+                    Harga Jual (Rp) *
                   </label>
                   <input
                     type="number"
@@ -643,6 +790,19 @@ export const ProductsAdminView: React.FC = () => {
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
                     placeholder="85000"
+                    className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-sky-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Harga Coret / Promo
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={originalPrice}
+                    onChange={(e) => setOriginalPrice(e.target.value)}
+                    placeholder="Opsional, mis. 120000"
                     className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-sky-700"
                   />
                 </div>
@@ -657,6 +817,76 @@ export const ProductsAdminView: React.FC = () => {
                     onChange={(e) => setStock(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-sky-700"
                   />
+                </div>
+              </div>
+
+              {calcDiscountPercent(Number(price) || 0, Number(originalPrice) || 0) > 0 && (
+                <p className="text-[11px] font-semibold text-rose-600 -mt-2">
+                  Label otomatis tampil di katalog: Hemat{' '}
+                  {calcDiscountPercent(Number(price) || 0, Number(originalPrice) || 0)}%
+                </p>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Deskripsi Lengkap Produk (opsional)
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={LIMITS.PRODUCT_DESCRIPTION_MAX}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Jelaskan bahan, ukuran, kondisi barang, atau cara pakai agar pembeli lebih yakin..."
+                  className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-sky-700"
+                />
+              </div>
+
+              {/* Variants chip input */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Varian Produk — Ukuran / Warna (opsional)
+                </label>
+                {variants.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {variants.map((v) => (
+                      <span
+                        key={v}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-[11px] font-semibold"
+                      >
+                        {v}
+                        <button
+                          type="button"
+                          onClick={() => setVariants((prev) => prev.filter((item) => item !== v))}
+                          className="text-sky-600 hover:text-rose-600"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={variantInput}
+                    onChange={(e) => setVariantInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddVariant();
+                      }
+                    }}
+                    placeholder="Contoh: Merah, Hitam, Size L..."
+                    className="flex-1 px-3 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-sky-700"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddVariant}
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah
+                  </button>
                 </div>
               </div>
 
